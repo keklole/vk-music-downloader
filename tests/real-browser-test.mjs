@@ -113,6 +113,23 @@ try {
   }, 15000);
   ok(btns > 0 && btns === rows, `кнопки расширения вставлены во все строки (${btns}/${rows})`);
 
+  // наведение на строку: VK показывает панель действий — кнопка должна встать в неё
+  const rr = JSON.parse(await evaluate(`(() => { const r = document.querySelector('[data-testid="MusicTrackRow"]'); const b = r.getBoundingClientRect(); return JSON.stringify({ x: Math.round(b.left + 120), y: Math.round(b.top + b.height / 2) }); })()`));
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: rr.x, y: rr.y });
+  const inActions = await until(async () => {
+    const n = await evaluate("(() => { const all = document.querySelectorAll('.vkmd-btn'); let n = 0; all.forEach(b => { if (b.closest('[data-testid=\"audiorow-actions\"]')) n++; }); return n; })()");
+    return n > 0 ? n : null;
+  }, 8000, 300);
+  const barPresent = await evaluate("document.querySelectorAll('[data-testid=\"audiorow-actions\"]').length");
+  ok(inActions > 0, `при наведении кнопка скачать стоит в панели действий VK (audiorow-actions): ${inActions} из ${btns}, панелей ${barPresent}`);
+  await send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 4, y: 4 });
+  await sleep(600);
+  const stillBtns = await until(async () => {
+    const n = await evaluate("document.querySelectorAll('.vkmd-btn').length");
+    return n > 0 ? n : null;
+  }, 5000, 300);
+  ok(stillBtns > 0, `после ухода курсора кнопки на месте (${stillBtns})`);
+
   const styled = await evaluate("(() => { const b = document.querySelector('.vkmd-btn'); if (!b) return null; const cs = getComputedStyle(b); return JSON.stringify({w: cs.width, h: cs.height, inlineFlex: cs.display}); })()");
   ok(styled && /28px/.test(styled), 'CSS расширения применён (28×28)', styled);
 

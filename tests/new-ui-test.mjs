@@ -217,6 +217,7 @@ const row12 = doc.createElement('div');
 row12.setAttribute('aria-disabled', 'false');
 row12.setAttribute('style', 'display:flex;flex-direction:row');
 row12.innerHTML = newRow(12, 'abcdef0123456789abcdef0012').replace(/^<div[^>]*>/, '').replace(/<\/div>\s*$/, '');
+row12.getBoundingClientRect = () => ({ width: 420, height: 48, left: 0, top: 0, right: 420, bottom: 48 });
 doc.querySelector('.list').appendChild(row12);
 ok(await until(() => !!row12.querySelector('.vkmd-btn'), 4000), 'строка 12: кнопка добавлена');
 const btn12 = row12.querySelector('.vkmd-btn');
@@ -225,7 +226,7 @@ hoverBar.setAttribute('style', 'display:flex;flex-direction:row');
 for (const lbl of ['Открыть снипет', 'Редактировать трек', 'Не нравится', 'Микс по треку']) {
   const ib = doc.createElement('button');
   ib.setAttribute('aria-label', lbl);
-  ib.getBoundingClientRect = () => ({ width: 28, height: 28, left: 0, top: 0, right: 28, bottom: 28 });
+  ib.getBoundingClientRect = () => ({ width: 28, height: 28, left: 200, top: 10, right: 228, bottom: 38 });
   hoverBar.appendChild(ib);
 }
 row12.appendChild(hoverBar);
@@ -241,6 +242,23 @@ await sleep(220);
 row12.dispatchEvent(mkEv());
 ok(await until(() => btn12.parentElement === row12 && !btn12.classList.contains('vkmd-btn-in-actions'), 2500), 'после наведения кнопка возвращается на прежнее место');
 ok(row12.querySelectorAll('.vkmd-btn').length === 1, 'строка 12: дублей кнопки нет');
+
+/* 7. Кнопка монтируется прямо в панель действий VK (audiorow-actions) и возвращается туда после перерисовки */
+const row13 = doc.createElement('div');
+row13.setAttribute('aria-disabled', 'false');
+row13.setAttribute('style', 'display:flex;flex-direction:row');
+row13.innerHTML = '<div class="info"><a data-testid="MusicTrackRow_Title" href="/audio-2001917012_1579171322">Трек 13</a><div data-testid="MusicTrackRow_Duration"><span> 2:44</span></div></div><div data-testid="audiorow-actions"><div role="group"><div role="button" aria-expanded="false"><button data-testid="MusicAudio_MenuButton" type="button"><span>Открыть меню</span></button></div></div></div>';
+doc.querySelector('.list').appendChild(row13);
+ok(await until(() => !!row13.querySelector('.vkmd-btn'), 4000), 'строка 13: кнопка добавлена');
+const group13 = row13.querySelector('[role="group"]');
+const btn13 = row13.querySelector('.vkmd-btn');
+ok(btn13.parentElement === group13, 'кнопка скачать сразу стоит в панели действий VK (audiorow-actions)');
+ok(btn13.classList.contains('vkmd-btn-in-actions'), 'кнопка помечена как часть панели действий VK');
+btn13.remove();
+await sleep(220);
+row13.dispatchEvent(mkEv());
+ok(await until(() => btn13.parentElement === group13, 2500), 'после перерисовки VK кнопка возвращается в панель действий');
+ok(row13.querySelectorAll('.vkmd-btn').length === 1, 'строка 13: дублей кнопки нет');
 
 console.log(`\nИтого: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);
