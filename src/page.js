@@ -35,7 +35,11 @@
     if (!o || typeof o !== 'object') return false;
     const hasUrl = typeof o.url === 'string' && /^(https?:|\/\/)/.test(o.url);
     const hasId = o.id !== undefined || o.audio_id !== undefined || o.track_id !== undefined;
-    if (!(hasUrl && (hasId || o.title || o.artist))) return false;
+    const hasTitle = typeof o.title === 'string' && o.title.length > 0;
+    const hasArtist = typeof o.artist === 'string' || typeof o.performer === 'string';
+    // вложения сообщений VK могут не содержать готовый url — хватит id + названия (+ исполнителя)
+    const rich = hasId && hasTitle && (hasArtist || hasUrl);
+    if (!((hasUrl && (hasId || o.title || o.artist)) || rich)) return false;
     if (expId !== null && expId !== undefined) {
       const id = o.id !== undefined ? o.id : (o.audio_id !== undefined ? o.audio_id : o.track_id);
       if (String(id) !== String(expId)) return false;
@@ -48,20 +52,20 @@
     const seen = new Set();
     const queue = [{ v: root, d: 0 }];
     let steps = 0;
-    while (queue.length && steps++ < 500) {
+    while (queue.length && steps++ < 1500) {
       const item = queue.shift();
       const v = item.v;
       if (!v || typeof v !== 'object' || seen.has(v)) continue;
       seen.add(v);
       if (Array.isArray(v)) {
-        if (item.d < 4) for (const x of v) if (x && typeof x === 'object') queue.push({ v: x, d: item.d + 1 });
+        if (item.d < 6) for (const x of v) if (x && typeof x === 'object') queue.push({ v: x, d: item.d + 1 });
         continue;
       }
       if (looksLikeAudioObj(v, expId, expOwner)) return v;
-      if (item.d >= 4) continue;
+      if (item.d >= 6) continue;
       let keys;
       try { keys = Object.keys(v); } catch (e) { continue; }
-      for (let i = 0; i < keys.length && i < 60; i++) {
+      for (let i = 0; i < keys.length && i < 80; i++) {
         const k = keys[i];
         if (k === 'children' || k === 'ref' || k === '_owner') continue;
         let val;
@@ -74,13 +78,13 @@
 
   function walkFiber(el, expId, expOwner) {
     let cur = el;
-    for (let up = 0; cur && up < 4; up++, cur = cur.parentElement) {
+    for (let up = 0; cur && up < 6; up++, cur = cur.parentElement) {
       let key = null;
       try { key = Object.keys(cur).find((k) => k.indexOf('__reactFiber') === 0); } catch (e) { /* ignore */ }
       if (!key) continue;
       let fiber = cur[key];
       let depth = 0;
-      while (fiber && depth++ < 40) {
+      while (fiber && depth++ < 80) {
         const p = fiber.memoizedProps;
         if (p && typeof p === 'object') {
           const hit =

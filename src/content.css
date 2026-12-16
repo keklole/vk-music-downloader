@@ -117,3 +117,31 @@
 }
 
 .vkmd-toast.vkmd-toast-error { background: #b52b27; }
+
+
+/* VK Сообщения: кнопка в углу аудио-вложения (AttachAudio) */
+.AttachAudio.vkmd-msg-host {
+  position: relative;
+}
+
+.vkmd-btn.vkmd-btn-attach {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  z-index: 30;
+  margin: 0;
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+}
+
+.vkmd-btn.vkmd-btn-attach:hover {
+  background: rgba(0, 0, 0, 0.78);
+  color: #fff;
+}
+
+.vkmd-btn.vkmd-btn-attach:active {
+  background: rgba(0, 0, 0, 0.9);
+}

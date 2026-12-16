@@ -171,7 +171,7 @@ async function run() {
   lines.push({ text: 'Страница: ' + host });
 
   if (cs && cs.ok) {
-    lines.push({ text: 'Content script: работает; строк по testid ' + cs.rows + ', строк новой SPA ' + (cs.newRows || 0) + ', кнопок ' + cs.buttons, cls: cs.rows + (cs.newRows || 0) > 0 ? 'st-ok' : 'st-bad' });
+    lines.push({ text: 'Content script: работает; строк по testid ' + cs.rows + ', строк новой SPA ' + (cs.newRows || 0) + ', вложений в сообщениях ' + (cs.msgCards || 0) + ', кнопок ' + cs.buttons, cls: (cs.rows + (cs.newRows || 0) + (cs.msgCards || 0)) > 0 ? 'st-ok' : 'st-bad' });
     lines.push({ text: 'Ссылок на треки на странице: ' + (cs.audioAnchors === undefined ? '?' : cs.audioAnchors) + '; модули ' + (cs.hasPipeline ? 'ок' : 'НЕ загружены') + '; мост page.js: ' + (cs.pageBridge ? 'ок' : 'НЕ отвечает'), cls: cs.hasPipeline && cs.pageBridge ? 'st-ok' : 'st-bad' });
   } else {
     lines.push({ text: 'Content script: НЕ отвечает' + (csErr ? ' (' + csErr + ')' : ''), cls: 'st-bad' });

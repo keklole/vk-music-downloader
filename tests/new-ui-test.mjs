@@ -288,5 +288,24 @@ row14.dispatchEvent(mkEv());
 ok(await until(() => btn14.parentElement === row14, 2500), 'новая SPA: без панели кнопка остаётся в строке');
 ok(row14.querySelectorAll('.vkmd-btn').length === 1, 'новая SPA: дублей кнопки нет');
 
-console.log(`\nИтого: ${passed} passed, ${failed} failed`);
+
+/* 9. VK Сообщения: аудио-вложение AttachAudio (крупная карточка и компактная строка) */
+const msgWrap = doc.createElement('div');
+msgWrap.className = 'ConvoHistory';
+msgWrap.innerHTML = '<article class="ConvoHistory__messageBlock"><div class="ConvoMessageWithoutBubble"><div class="Attachments Attachments__withoutBubbles"><button class="AttachAudio AttachAudio--dark AttachAudio--primary"><div class="AttachAudio__album"><img class="AttachAudio__albumImg" alt="Трек"></div><div class="AttachAudio__info"><div class="AttachAudio__title"><span data-testid="vkme_audio_title">Не падай духом! (Demo)</span></div><span class="AttachAudio__artist">RaptoR</span></div></button></div></div></article>' +
+  '<article class="ConvoHistory__messageBlock"><div class="ForwardedMessagesList"><div class="ForwardedMessageNew__attachments"><div class="Attachments"><button class="AttachAudio AttachAudio--dark"><div class="AttachAudio__album"><img class="AttachAudio__albumImg" alt="Трек"></div><div class="AttachAudio__info"><div class="AttachAudio__title"><span data-testid="vkme_audio_title">Армагеддон (инструментал)</span></div><span class="AttachAudio__artist">No Sleep</span></div></button></div></div></div></article>';
+doc.body.appendChild(msgWrap);
+const cards = msgWrap.querySelectorAll('button.AttachAudio');
+ok(await until(() => Array.from(cards).every(c => c.querySelector(':scope > .vkmd-btn.vkmd-btn-attach')), 4500), 'сообщения: кнопка скачать добавлена в оба типа аудио-вложений (карточка и компактная строка)');
+ok(Array.from(cards).every(c => c.classList.contains('vkmd-msg-host')), 'сообщения: карточки помечены как хост кнопки');
+ok(Array.from(cards).every(c => c.querySelectorAll('.vkmd-btn').length === 1), 'сообщения: по одной кнопке на карточку');
+let cardClicks = 0;
+cards[0].addEventListener('click', () => { cardClicks++; });
+cards[0].querySelector('.vkmd-btn').dispatchEvent(new doc.defaultView.Event('click', { bubbles: true, cancelable: true }));
+await sleep(80);
+ok(cardClicks === 0, 'сообщения: клик по кнопке скачать не запускает воспроизведение VK');
+ok(cards[0].querySelector('.vkmd-btn').classList.contains('vkmd-error') || cards[0].querySelector('.vkmd-btn').classList.contains('vkmd-loading'), 'сообщения: кнопка запускает сценарий загрузки трека');
+
+console.log(`
+Итого: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

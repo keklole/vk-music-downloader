@@ -19,13 +19,14 @@
     chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
       if (!msg || msg.type !== 'vkmd:diag') return;
       const NS0 = globalThis.VKMD;
-      let rows = 0, buttons = 0, newRows = 0, anchors = 0;
+      let rows = 0, buttons = 0, newRows = 0, anchors = 0, msgCards = 0;
       try {
         document.querySelectorAll('[data-testid]').forEach(function (el) {
           if (ROW_RE.test(el.getAttribute('data-testid') || '')) rows++;
         });
         buttons = document.querySelectorAll('.vkmd-btn').length;
         newRows = document.querySelectorAll('[data-vkmd-row]').length;
+        msgCards = document.querySelectorAll('.vkmd-msg-host').length;
         document.querySelectorAll('a[href*="/audio"]').forEach(function (a) {
           if (AUDIO_HREF_RE.test(a.getAttribute('href') || '')) anchors++;
         });
@@ -35,6 +36,7 @@
         readyState: document.readyState,
         rows: rows,
         newRows: newRows,
+        msgCards: msgCards,
         audioAnchors: anchors,
         buttons: buttons,
         hasPipeline: !!(NS0 && NS0.runPipeline),
@@ -264,6 +266,9 @@
     try {
       btn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
       btn.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+      btn.addEventListener('pointerup', function (e) { e.stopPropagation(); });
+      btn.addEventListener('mouseup', function (e) { e.stopPropagation(); });
+      btn.addEventListener('touchstart', function (e) { e.stopPropagation(); }, { passive: true });
     } catch (e) { /* ignore */ }
     return btn;
   }
@@ -380,6 +385,55 @@
       } else cur = host;
     }
     return false;
+  }
+
+  /* ---------- VK Сообщения: аудио-вложения AttachAudio ---------- */
+
+  function msgCardMatches(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const cls = typeof el.className === 'string' ? el.className : '';
+    if (/(^|\s)AttachAudio(\s|$)/.test(cls)) return true;
+    if (el.hasAttribute && el.hasAttribute('data-testid') && /audio/i.test(el.getAttribute('data-testid'))) {
+      return /AttachAudio/.test(cls);
+    }
+    return false;
+  }
+
+  function findMsgCards(root) {
+    const out = [];
+    try {
+      if (root.nodeType === 1 && msgCardMatches(root)) out.push(root);
+      const els = root.querySelectorAll('button.AttachAudio, .AttachAudio, [class*="AttachAudio"]');
+      for (let i = 0; i < els.length; i++) {
+        const el = els[i];
+        if (msgCardMatches(el) && !(el.closest && el.closest('.vkmd-btn'))) out.push(el);
+      }
+    } catch (e) { /* ignore */ }
+    return out;
+  }
+
+  function injectMsgButton(card) {
+    let btn = card.__vkmdBtn;
+    if (btn && btn.isConnected && card.contains(btn)) return;
+    card.classList.add('vkmd-msg-host');
+    btn = makeButton(card);
+    btn.classList.add('vkmd-btn-attach');
+    card.appendChild(btn);
+    card.__vkmdBtn = btn;
+  }
+
+  function scanMessageAudios(root) {
+    if (!root || !root.querySelectorAll) return;
+    const cards = findMsgCards(root);
+    for (let i = 0; i < cards.length; i++) {
+      const card = cards[i];
+      if (card.hasAttribute && card.getAttribute('data-vkmd-msg') === 'skip') continue;
+      const btn = card.__vkmdBtn;
+      if (btn && btn.isConnected && card.contains(btn)) continue;
+      // не трогаем обычные строки треков — у них свой обработчик
+      if (card.closest && card.closest('[data-testid="MusicTrackRow"]')) continue;
+      injectMsgButton(card);
+    }
   }
 
   function scanAudioLinks(root) {
@@ -705,12 +759,14 @@
     const body = document.body || document.documentElement;
     scanNodes(body);
     scanAudioLinks(body);
+    scanMessageAudios(body);
     installHoverGuard();
 
     setInterval(function () {
       const b = document.body || document.documentElement;
       scanNodes(b);
       scanAudioLinks(b);
+      scanMessageAudios(b);
     }, 1500);
 
     try {
@@ -721,6 +777,7 @@
             if (nodes[j] && nodes[j].nodeType === 1) {
               scanContainer(nodes[j]);
               scanAudioLinks(nodes[j]);
+              scanMessageAudios(nodes[j]);
             }
           }
           if (mm.type === 'childList' && mm.removedNodes && mm.removedNodes.length) {
