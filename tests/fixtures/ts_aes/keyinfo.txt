@@ -1,3 +1,0 @@
-enc.key
-C:/Users/danil/vk-music-downloader/tests/fixtures/ts_aes/enc.key
-00000000000000000000000000000042

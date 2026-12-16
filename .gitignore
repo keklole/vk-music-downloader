@@ -1,8 +1,16 @@
+# зависимости и сборка
 node_modules/
-tests/out/
+dist/
 *.zip
+*.rar
+*.crx
 *.crdownload
+
+# локальные тесты и скриншоты (не выкладываются в репозиторий)
+tests/
+test-image/
+
+# прочее
 .env
 .DS_Store
 Thumbs.db
-dist/
