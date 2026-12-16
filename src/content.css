@@ -41,6 +41,13 @@
   margin: 0 8px 0 4px;
 }
 
+/* панель действий VK: кнопка встаёт в один ряд с иконками сниппета/редактирования */
+.vkmd-btn.vkmd-btn-in-actions {
+  margin: 0 2px;
+  flex: 0 0 auto;
+  align-self: center;
+}
+
 /* кнопка не должна уезжать/исчезать под hover-слоем VK */
 .vkmd-btn.vkmd-btn-boost {
   z-index: 2147482000 !important;

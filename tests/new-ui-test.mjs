@@ -212,5 +212,35 @@ ok(await until(() => !!oldRow.querySelector('.vkmd-btn'), 4000), 'старая �
 await new Promise((r) => setTimeout(r, 1700));
 ok(oldRow.querySelectorAll('.vkmd-btn').length === 1, 'старая строка: ровно одна кнопка', oldRow.querySelectorAll('.vkmd-btn').length);
 
+/* 6. Новая SPA: при наведении кнопка переезжает в панель действий VK и возвращается обратно */
+const row12 = doc.createElement('div');
+row12.setAttribute('aria-disabled', 'false');
+row12.setAttribute('style', 'display:flex;flex-direction:row');
+row12.innerHTML = newRow(12, 'abcdef0123456789abcdef0012').replace(/^<div[^>]*>/, '').replace(/<\/div>\s*$/, '');
+doc.querySelector('.list').appendChild(row12);
+ok(await until(() => !!row12.querySelector('.vkmd-btn'), 4000), 'строка 12: кнопка добавлена');
+const btn12 = row12.querySelector('.vkmd-btn');
+const hoverBar = doc.createElement('div');
+hoverBar.setAttribute('style', 'display:flex;flex-direction:row');
+for (const lbl of ['Открыть снипет', 'Редактировать трек', 'Не нравится', 'Микс по треку']) {
+  const ib = doc.createElement('button');
+  ib.setAttribute('aria-label', lbl);
+  ib.getBoundingClientRect = () => ({ width: 28, height: 28, left: 0, top: 0, right: 28, bottom: 28 });
+  hoverBar.appendChild(ib);
+}
+row12.appendChild(hoverBar);
+btn12.getBoundingClientRect = () => ({ width: 28, height: 28, left: 0, top: 0, right: 28, bottom: 28 });
+const mkEv = () => new doc.defaultView.Event('pointermove', { bubbles: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+hoverBar.firstElementChild.dispatchEvent(mkEv());
+const moved = await until(() => btn12.parentElement === hoverBar, 2500);
+ok(moved, 'при наведении кнопка встаёт в панель действий VK рядом с иконками', btn12.parentElement && btn12.parentElement.className);
+ok(btn12.classList.contains('vkmd-btn-in-actions'), 'кнопка помечена как часть панели действий');
+hoverBar.remove();
+await sleep(220);
+row12.dispatchEvent(mkEv());
+ok(await until(() => btn12.parentElement === row12 && !btn12.classList.contains('vkmd-btn-in-actions'), 2500), 'после наведения кнопка возвращается на прежнее место');
+ok(row12.querySelectorAll('.vkmd-btn').length === 1, 'строка 12: дублей кнопки нет');
+
 console.log(`\nИтого: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

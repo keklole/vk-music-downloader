@@ -333,7 +333,13 @@
   }
 
   function injectButtonNew(row) {
-    if (row.__vkmdBtn && row.__vkmdBtn.isConnected) return;
+    const old = row.__vkmdBtn;
+    if (old && old.isConnected) return;
+    // панель действий VK исчезла вместе с кнопкой — возвращаем ту же кнопку на место, а не плодим новую
+    if (old && old.classList.contains('vkmd-btn-in-actions') && row.hasAttribute('data-vkmd-row')) {
+      mountRowButtonDefault(row, old);
+      return;
+    }
     const btn = makeButton(row);
     const target = findMountNew(row);
     if (target.flex) btn.classList.add('vkmd-btn-flex');
@@ -439,16 +445,68 @@
     return null;
   }
 
+  // Панель действий, которую VK показывает при наведении на трек
+  // (сниппет, редактировать, дизлайк, микс): контейнер с 2+ видимыми маленькими кнопками внутри строки.
+  function findHoverActions(row) {
+    const btns = row.querySelectorAll('button, [role="button"]');
+    const cand = [];
+    for (let i = 0; i < btns.length; i++) {
+      const b = btns[i];
+      if (b.classList && b.classList.contains('vkmd-btn')) continue;
+      if (row.__vkmdBtn && (b === row.__vkmdBtn || row.__vkmdBtn.contains(b))) continue;
+      const r = b.getBoundingClientRect ? b.getBoundingClientRect() : null;
+      if (!r || !r.width || !r.height) continue;
+      if (r.width > 56 || r.height > 56) continue;
+      const label = ((b.getAttribute('aria-label') || b.getAttribute('title') || '')).trim();
+      if (!label) continue;
+      let cs = null;
+      try { cs = window.getComputedStyle(b); } catch (e) { /* ignore */ }
+      if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0)) continue;
+      cand.push(b);
+    }
+    if (cand.length < 2) return null;
+    let p = cand[0].parentElement;
+    for (let i = 0; i < 7 && p && p !== row; i++) {
+      let cnt = 0;
+      for (let j = 0; j < cand.length; j++) if (p.contains(cand[j])) cnt++;
+      if (cnt >= 2) return p;
+      p = p.parentElement;
+    }
+    return null;
+  }
+
+  function mountRowButtonDefault(row, btn) {
+    const target = findMountNew(row);
+    btn.classList.remove('vkmd-btn-in-actions');
+    btn.classList.remove('vkmd-btn-boost');
+    btn.style.transform = '';
+    if (target.flex) btn.classList.add('vkmd-btn-flex');
+    else btn.classList.remove('vkmd-btn-flex');
+    if (target.before) {
+      if (btn.parentElement !== target.mount || btn.nextSibling !== target.before) target.mount.insertBefore(btn, target.before);
+    } else if (btn.parentElement !== target.mount || target.mount.lastElementChild !== btn) {
+      target.mount.appendChild(btn);
+    }
+  }
+
   function resetRowButton(row) {
     const btn = row && row.__vkmdBtn;
     if (!btn) return;
     btn.style.transform = '';
     btn.classList.remove('vkmd-btn-boost');
+    if (btn.classList.contains('vkmd-btn-in-actions') && row.hasAttribute('data-vkmd-row')) {
+      mountRowButtonDefault(row, btn);
+    }
   }
 
   function checkRowButton(row) {
-    if (!row || !row.isConnected || !document.elementsFromPoint) return;
+    if (!row || !row.isConnected) return;
     let btn = row.__vkmdBtn;
+    if (btn && !btn.isConnected) {
+      if (btn.classList.contains('vkmd-btn-in-actions') && row.hasAttribute('data-vkmd-row')) {
+        mountRowButtonDefault(row, btn);
+      }
+    }
     if (!btn || !btn.isConnected) {
       // VK перерисовал строку при наведении и выкинул нашу кнопку — вставляем заново
       if (row.hasAttribute('data-vkmd-row')) injectButtonNew(row);
@@ -456,6 +514,28 @@
       btn = row.__vkmdBtn;
       if (!btn) return;
     }
+    // Новая SPA: при наведении VK прячет время и показывает панель действий.
+    // Переносим кнопку в эту панель, чтобы она была рядом с иконками VK и не пряталась.
+    if (row.hasAttribute('data-vkmd-row')) {
+      const actions = findHoverActions(row);
+      if (actions) {
+        if (btn.parentElement !== actions) {
+          btn.style.transform = '';
+          btn.classList.remove('vkmd-btn-boost');
+          btn.classList.add('vkmd-btn-flex');
+          btn.classList.add('vkmd-btn-in-actions');
+          actions.appendChild(btn);
+          pushHoverLog({ t: Date.now(), moved: 'actions', actions: descEl(actions) });
+        }
+        return;
+      }
+      if (btn.classList.contains('vkmd-btn-in-actions')) {
+        mountRowButtonDefault(row, btn);
+        pushHoverLog({ t: Date.now(), moved: 'back' });
+        return;
+      }
+    }
+    if (!document.elementsFromPoint) return;
     // держим кнопку последним элементом flex-строки, чтобы hover-слой VK её не перекрывал
     if (btn.parentElement === row && row.lastElementChild !== btn) row.appendChild(btn);
 

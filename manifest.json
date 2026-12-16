@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "VK Music Downloader",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "description": "Кнопка «Скачать» рядом с каждым треком в VK Музыке (vk.com, vk.ru).",
   "minimum_chrome_version": "111",
   "permissions": ["scripting"],
