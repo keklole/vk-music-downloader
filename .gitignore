@@ -1,0 +1,7 @@
+node_modules/
+tests/out/
+*.zip
+*.crdownload
+.env
+.DS_Store
+Thumbs.db

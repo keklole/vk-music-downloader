@@ -1,0 +1,18 @@
+{
+  "name": "vk-music-downloader",
+  "version": "1.0.2",
+  "description": "Расширение Chrome/Edge: кнопка «Скачать» у каждого трека в VK Музыке (vk.com / vk.ru)",
+  "private": true,
+  "scripts": {
+    "test": "node tests/run-tests.mjs && node tests/dom-test.mjs && node tests/new-ui-test.mjs",
+    "test:unit": "node tests/run-tests.mjs",
+    "test:dom": "node tests/dom-test.mjs",
+    "test:newui": "node tests/new-ui-test.mjs",
+    "test:browser": "node tests/real-browser-test.mjs",
+    "icons": "python scripts/make_icons.py"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "jsdom": "^31.3.0"
+  }
+}

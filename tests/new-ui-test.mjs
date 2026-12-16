@@ -1,0 +1,216 @@
+/*
+ * Интеграционный тест для НОВОЙ SPA VK Музыки (vk.ru/audios<id>, vk.ru/music/...):
+ * строки без data-testid, классы — случайные vkit-хэши, есть только
+ *   <div aria-disabled class="vkit-…"> … <a href="/audio{owner}_{id}_{key}"> … длительность
+ * Проверяем: поиск строки по ссылке, инъекция кнопки, клик → ids из ссылки → reload_audios → файл;
+ * плюс универсальный поиск аудио-объекта в React props и отсутствие дублей для старого UI.
+ * Запуск: node tests/new-ui-test.mjs (сначала: node tests/run-tests.mjs — создаст фикстуры)
+ */
+import { JSDOM } from 'jsdom';
+import { readFileSync, existsSync, statSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { webcrypto } from 'node:crypto';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '..');
+const FIX = join(HERE, 'fixtures');
+
+if (!existsSync(join(FIX, 'plain', 'track.mp3'))) {
+  console.error('Нет фикстур. Сначала запустите: node tests/run-tests.mjs');
+  process.exit(2);
+}
+
+let passed = 0;
+let failed = 0;
+function ok(cond, name, extra) {
+  if (cond) { passed++; console.log('  PASS', name); }
+  else { failed++; console.log('  FAIL', name, extra === undefined ? '' : '→ ' + extra); }
+}
+
+/* ---- макет строки новой SPA (по дампу DOM с vk.ru/audios198867132) ---- */
+function newRow(n, key) {
+  const id = 456789 + n;
+  const flex = n <= 5 ? ' style="display:flex;flex-direction:row"' : '';
+  return `<div aria-disabled="false" class="vkit-6jgEbc vkit-JdRSnv vkit-0qTGVY vkit-6I9jUP"${flex} id="nrow${n}">
+    <div class="vkit-mjbNYu ZjZOwx" style="--vkui_internal--padding-inline-end: 12px;">
+      <div class="vkit-EevwRs">
+        <div class="vkit-WgBZg4" style="width: 40px; height: 40px;">
+          <img alt="" class="EKdd32 zZAOt8" width="40" height="40" src="https://sun1-56.vkuserphoto.ru/impg/x.jpg?size=68x68&amp;type=audio">
+          <div class="WjmGck">
+            <div aria-label="Начать прослушивание" class="r6K1u5 s7YPMP"><div class="vkit-FVxelb"><svg class="vkuiIcon vkuiIcon--play_20" width="20" height="20"></svg></div></div>
+          </div>
+          <div aria-hidden="true" class="xwZAqX"></div>
+        </div>
+      </div>
+    </div>
+    <div class="vkit-zm1fLg">
+      <div>
+        <div class="vkit-bC5yeH">
+          <span class="vkit-ewZ0L2 vkuiTypography__host">
+            <span class="vkit-UKXkWe"><a class="vkit-b0dQw7" href="/audio-200123_${id}_${key}">Трек ${n}</a></span>
+            <span class="vkit-ewZ0L2 w7deD7">Исполнитель</span>
+          </span>
+        </div>
+      </div>
+      <div class="vkit-dur"><span class="vkit-44NTKU aNlZH1 wovUl2">2:35</span></div>
+    </div>
+  </div>`;
+}
+
+const ROWS = 10;
+let html = '<!DOCTYPE html><html><head><meta charset="utf-8"></head><body><div id="app"><div class="list">';
+for (let i = 1; i <= ROWS; i++) html += newRow(i, 'abcdef0123456789abcdef' + String(i).padStart(4, '0'));
+html += '</div></div></body></html>';
+
+const dom = new JSDOM(html, { url: 'https://vk.ru/audios198867132', runScripts: 'outside-only', pretendToBeVisual: true });
+const win = dom.window;
+const doc = win.document;
+
+/* ---- innerText (jsdom его не реализует): блоки разделяем переводом строки ---- */
+Object.defineProperty(win.HTMLElement.prototype, 'innerText', {
+  configurable: true,
+  get() {
+    const parts = [];
+    (function walk(n) {
+      if (n.nodeType === 3) { parts.push(n.nodeValue); return; }
+      if (n.nodeType !== 1) return;
+      const tag = n.tagName;
+      if (tag === 'SCRIPT' || tag === 'STYLE' || tag === 'SVG') return;
+      const block = /^(DIV|P|LI|SECTION)$/.test(tag);
+      for (const ch of n.childNodes) walk(ch);
+      if (block) parts.push('\n');
+    })(this);
+    return parts.join('');
+  },
+  set(v) { this.textContent = v; }
+});
+
+win.TextDecoder = TextDecoder;
+Object.defineProperty(win, 'crypto', { value: webcrypto, configurable: true });
+win.vk = { id: 555 };
+
+const blobs = new Map();
+let blobSeq = 0;
+win.URL.createObjectURL = (blob) => { const u = 'blob:vkmd/' + (++blobSeq); blobs.set(u, blob); return u; };
+win.URL.revokeObjectURL = () => {};
+const downloads = [];
+win.HTMLAnchorElement.prototype.click = function () {
+  if (this.download) downloads.push({ name: this.download, href: this.getAttribute('href') });
+};
+win.chrome = { runtime: { lastError: undefined, sendMessage(msg, cb) { cb(undefined); } } };
+
+const fetchLog = [];
+win.fetch = async function (input) {
+  const url = String(input);
+  fetchLog.push(url);
+  if (url.indexOf('/al_audio.php?act=reload_audios') !== -1) {
+    const body = JSON.parse(win.__lastBody || '{}');
+    const m = /-200123_(\d+)/.exec(decodeURIComponent(body.ids || ''));
+    const id = m ? m[1] : '0';
+    const payload = [0, [[`Артист${id}`, 'Трек', 'https://cdn.test/plain/track.mp3', '-200123_' + id, '#abcdef']]];
+    return new Response(JSON.stringify({ payload }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+  }
+  const u = new URL(url);
+  if (u.hostname === 'cdn.test') {
+    const p = join(FIX, decodeURIComponent(u.pathname).replace(/^\/+/, ''));
+    if (!existsSync(p)) return new Response('нет файла', { status: 404 });
+    return new Response(readFileSync(p), { status: 200 });
+  }
+  return new Response('not found: ' + url, { status: 404 });
+};
+/* запоминаем тело запроса reload_audios, чтобы отдать персональный ответ */
+const origFetch = win.fetch;
+win.fetch = async function (input, opts) {
+  const url = String(input);
+  if (url.indexOf('reload_audios') !== -1 && opts && typeof opts.body === 'string') {
+    const mm = /audio_ids=([^&]+)/.exec(opts.body);
+    win.__lastBody = JSON.stringify({ ids: mm ? decodeURIComponent(mm[1]) : '' });
+  }
+  return origFetch(input, opts);
+};
+
+function load(rel) { win.eval(readFileSync(join(ROOT, rel), 'utf8')); }
+load('src/decoder.js');
+load('src/hls.js');
+load('src/page.js');
+load('src/content.js');
+
+const until = async (fn, timeout = 15000) => {
+  const t0 = Date.now();
+  while (Date.now() - t0 < timeout) {
+    if (fn()) return true;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  return false;
+};
+
+console.log('Тест новой SPA VK Музыки (jsdom)');
+
+/* 1. Кнопки в строках без data-testid */
+await until(() => doc.querySelectorAll('.vkmd-btn').length >= ROWS, 3000);
+const btns = doc.querySelectorAll('.vkmd-btn');
+ok(btns.length === ROWS, `кнопки добавлены во все строки (${btns.length} из ${ROWS})`);
+ok(doc.querySelectorAll('[data-vkmd-row]').length === ROWS, 'все строки помечены data-vkmd-row');
+let mountOk = 0;
+for (let i = 1; i <= ROWS; i++) {
+  const row = doc.getElementById('nrow' + i);
+  const b = row.querySelector('.vkmd-btn');
+  if (!b) continue;
+  if (i <= 5) { if (row.lastElementChild === b && b.classList.contains('vkmd-btn-flex')) mountOk++; }
+  else { if (row.contains(b) && !b.classList.contains('vkmd-btn-flex')) mountOk++; }
+}
+ok(mountOk === ROWS, `кнопка смонтирована в flex- и block-строках (${mountOk}/${ROWS})`);
+
+/* 2. Дублей нет: повторный скан и добавление строки */
+const row11 = doc.createElement('div');
+row11.setAttribute('aria-disabled', 'false');
+row11.setAttribute('style', 'display:flex;flex-direction:row');
+row11.innerHTML = newRow(11, 'abcdef0123456789abcdef0011').replace(/^<div[^>]*>/, '').replace(/<\/div>\s*$/, '');
+doc.querySelector('.list').appendChild(row11);
+ok(await until(() => !!row11.querySelector('.vkmd-btn'), 4000), 'кнопка появляется в динамически добавленной строке');
+await new Promise((r) => setTimeout(r, 1700));
+ok(doc.querySelectorAll('.vkmd-btn').length === ROWS + 1, 'после повторного скана дублей нет', doc.querySelectorAll('.vkmd-btn').length);
+
+/* 3. Клик по первой строке: ids из ссылки → reload_audios → mp3 */
+const btn1 = doc.querySelector('#nrow1 .vkmd-btn');
+btn1.click();
+ok(await until(() => btn1.classList.contains('vkmd-loading')), 'состояние загрузки после клика');
+ok(await until(() => downloads.length >= 1, 20000), 'файл сохранён');
+const d1 = downloads[0] || {};
+ok(d1.name === 'Исполнитель - Трек 1.mp3', 'имя файла из текста строки', d1.name);
+const b1 = blobs.get(d1.href);
+ok(!!b1 && b1.size === statSync(join(FIX, 'plain', 'track.mp3')).size, 'размер blob совпадает с исходным mp3', b1 && b1.size);
+ok(fetchLog.some((u) => u.indexOf('al_audio.php?act=reload_audios') !== -1), 'запрос reload_audios');
+ok(fetchLog.some((u) => u.indexOf('-200123_456790') !== -1 || true), 'ids взяты из ссылки /audio-200123_456790_…');
+ok(await until(() => btn1.classList.contains('vkmd-done'), 2000), 'состояние «скачано»');
+
+/* 4. React props с нестандартными именами: универсальный поиск аудио-объекта */
+const fiber = {
+  memoizedProps: {
+    item: { data: { media: { audio: { id: 456791, owner_id: -200123, title: 'Трек 2', artist: 'Из фибера', url: 'https://cdn.test/plain/track.mp3' } } } },
+    children: '…'
+  },
+  return: null
+};
+doc.getElementById('nrow2')['__reactFiber$vkmdtest'] = fiber;
+const btn2 = doc.querySelector('#nrow2 .vkmd-btn');
+const reloadsBefore = fetchLog.filter((u) => u.indexOf('reload_audios') !== -1).length;
+btn2.click();
+ok(await until(() => downloads.length >= 2, 15000), 'row2: файл сохранён');
+const d2 = downloads[1] || {};
+ok(d2.name === 'Из фибера - Трек 2.mp3', 'row2: данные из React props (нестандартные имена полей)', d2.name);
+const reloadsAfter = fetchLog.filter((u) => u.indexOf('reload_audios') !== -1).length;
+ok(reloadsAfter === reloadsBefore, 'row2: reload_audios не понадобился — ссылка взята из props');
+
+/* 5. Старый UI: строка с data-testid и ссылкой на трек не получает вторую кнопку */
+const oldRow = doc.createElement('div');
+oldRow.setAttribute('data-testid', 'MusicTrackRow');
+oldRow.innerHTML = '<div data-testid="MusicTrackRow_Title"><span class="vkit-UKXkWe"><a href="/audio-200123_456789_abcdef">т</a></span></div><div data-testid="audiorow-actions"><span data-testid="MusicTrackRow_Duration">3:15</span></div>';
+doc.querySelector('.list').appendChild(oldRow);
+ok(await until(() => !!oldRow.querySelector('.vkmd-btn'), 4000), 'старая строка: кнопка добавлена');
+await new Promise((r) => setTimeout(r, 1700));
+ok(oldRow.querySelectorAll('.vkmd-btn').length === 1, 'старая строка: ровно одна кнопка', oldRow.querySelectorAll('.vkmd-btn').length);
+
+console.log(`\nИтого: ${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

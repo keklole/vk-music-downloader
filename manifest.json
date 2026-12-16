@@ -1,0 +1,68 @@
+{
+  "manifest_version": 3,
+  "name": "VK Music Downloader",
+  "version": "1.0.2",
+  "description": "Кнопка «Скачать» рядом с каждым треком в VK Музыке (vk.com, vk.ru).",
+  "minimum_chrome_version": "111",
+  "permissions": ["scripting"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "VK Music Downloader",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "background": {
+    "service_worker": "src/background.js"
+  },
+  "host_permissions": [
+    "https://vk.com/*",
+    "https://*.vk.com/*",
+    "https://vk.ru/*",
+    "https://*.vk.ru/*",
+    "https://*.userapi.com/*",
+    "https://*.vkuseraudio.net/*",
+    "https://*.vkuseraudio.ru/*",
+    "https://*.vkuseraudio.com/*",
+    "https://*.vk-cdn.net/*",
+    "https://*.mycdn.me/*",
+    "https://*.okcdn.ru/*",
+    "https://*.vkuservideo.net/*",
+    "https://*.vk.me/*",
+    "https://*.vkuser.net/*"
+  ],
+  "content_scripts": [
+    {
+      "matches": [
+        "https://vk.com/*",
+        "https://*.vk.com/*",
+        "https://vk.ru/*",
+        "https://*.vk.ru/*"
+      ],
+      "js": ["src/decoder.js", "src/page.js"],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://vk.com/*",
+        "https://*.vk.com/*",
+        "https://vk.ru/*",
+        "https://*.vk.ru/*"
+      ],
+      "js": ["src/decoder.js", "src/hls.js", "src/content.js"],
+      "css": ["src/content.css"],
+      "run_at": "document_idle",
+      "all_frames": false
+    }
+  ]
+}
