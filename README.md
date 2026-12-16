@@ -5,6 +5,8 @@
 
 ## Установка
 
+Готовый архив расширения: [Releases](https://github.com/keklole/vk-music-downloader/releases) (`vk-music-downloader-1.0.2.zip` / `.rar` — распаковать и загрузить папку как распакованное расширение).
+
 ```
 git clone https://github.com/keklole/vk-music-downloader.git
 ```
