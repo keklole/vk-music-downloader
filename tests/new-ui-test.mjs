@@ -260,5 +260,33 @@ row13.dispatchEvent(mkEv());
 ok(await until(() => btn13.parentElement === group13, 2500), 'после перерисовки VK кнопка возвращается в панель действий');
 ok(row13.querySelectorAll('.vkmd-btn').length === 1, 'строка 13: дублей кнопки нет');
 
+/* 8. Новая SPA без data-testid: панель действий появляется при наведении (иконки без aria-label, только svg) */
+const row14 = doc.createElement('div');
+row14.setAttribute('style', 'display:flex;flex-direction:row');
+row14.innerHTML = '<div class="info"><a href="/audio-2001917012_991122">Трек 14</a><div><span> 3:10</span></div></div>';
+row14.getBoundingClientRect = () => ({ width: 420, height: 48, left: 0, top: 0, right: 420, bottom: 48 });
+doc.querySelector('.list').appendChild(row14);
+ok(await until(() => !!row14.querySelector('.vkmd-btn'), 4000), 'строка 14: кнопка добавлена (новая SPA без data-testid)');
+const panel14 = doc.createElement('div');
+panel14.className = 'vk-hover-panel';
+panel14.getBoundingClientRect = () => ({ width: 160, height: 32, left: 240, top: 8, right: 400, bottom: 40 });
+for (let i = 0; i < 3; i++) {
+  const ib = doc.createElement('button');
+  ib.innerHTML = '<svg width="20" height="20"></svg>';
+  ib.getBoundingClientRect = () => ({ width: 28, height: 28, left: 250 + i * 36, top: 10, right: 278 + i * 36, bottom: 38 });
+  panel14.appendChild(ib);
+}
+row14.appendChild(panel14);
+const btn14 = row14.querySelector('.vkmd-btn');
+await sleep(220);
+row14.dispatchEvent(mkEv());
+ok(await until(() => btn14.parentElement === panel14, 2500), 'новая SPA: при наведении кнопка встаёт в безымянную панель действий (3 svg-иконки)');
+ok(btn14.classList.contains('vkmd-btn-in-actions'), 'новая SPA: кнопка помечена как часть панели действий');
+panel14.remove();
+await sleep(250);
+row14.dispatchEvent(mkEv());
+ok(await until(() => btn14.parentElement === row14, 2500), 'новая SPA: без панели кнопка остаётся в строке');
+ok(row14.querySelectorAll('.vkmd-btn').length === 1, 'новая SPA: дублей кнопки нет');
+
 console.log(`\nИтого: ${passed} passed, ${failed} failed`);
 process.exit(failed ? 1 : 0);

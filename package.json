@@ -1,6 +1,6 @@
 {
   "name": "vk-music-downloader",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Расширение Chrome/Edge: кнопка «Скачать» у каждого трека в VK Музыке (vk.com / vk.ru)",
   "private": true,
   "scripts": {

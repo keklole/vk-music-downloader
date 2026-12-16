@@ -474,28 +474,35 @@
 
   // Панель действий, которую VK показывает при наведении на трек
   // (сниппет, редактировать, дизлайк, микс): контейнер с 2+ видимыми маленькими кнопками внутри строки.
-  function collectHoverIcons(scope, row, rr) {
+  function collectHoverIcons(scope, row, rr, withSvg) {
     const rowBtn = row.__vkmdBtn;
-    const all = scope.querySelectorAll('button, [role="button"], [aria-label], [title]');
+    const sel = withSvg
+      ? 'button, [role="button"], a, [tabindex], [aria-label], [title], svg'
+      : 'button, [role="button"], a, [tabindex], [aria-label], [title]';
+    const all = scope.querySelectorAll(sel);
     const cand = [];
     for (let i = 0; i < all.length; i++) {
       const el = all[i];
       if (el.classList && el.classList.contains('vkmd-btn')) continue;
       if (rowBtn && (el === rowBtn || rowBtn.contains(el) || el.contains(rowBtn))) continue;
+      if (el.closest && el.closest('.vkmd-btn')) continue;
+      const isSvg = el.tagName && el.tagName.toLowerCase() === 'svg';
       const r = el.getBoundingClientRect ? el.getBoundingClientRect() : null;
-      if (!r || r.width < 14 || r.height < 14 || r.width > 48 || r.height > 48) continue;
+      if (!r || r.width < 12 || r.height < 12 || r.width > 48 || r.height > 48) continue;
       const cy = r.top + r.height / 2;
       const cx = r.left + r.width / 2;
-      if (cy < rr.top - 4 || cy > rr.bottom + 4) continue;
+      if (cy < rr.top - 6 || cy > rr.bottom + 6) continue;
       if (cx < rr.left - 8 || cx > rr.right + 8) continue;
-      const label = ((el.getAttribute('aria-label') || el.getAttribute('title') || '')).trim();
-      const txt = (el.textContent || '').trim();
-      if (!label && !txt) continue;
-      if (txt.length > 2) continue;
       if (el.querySelector && el.querySelector('a[href*="/audio"]')) continue;
+      if (!isSvg && el.tagName && el.tagName.toLowerCase() === 'a' && el.textContent.trim().length > 3) continue;
       let cs = null;
       try { cs = window.getComputedStyle(el); } catch (e) { /* ignore */ }
       if (cs && (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) === 0)) continue;
+      if (!withSvg) {
+        // кнопка-иконка без текста/лейбла тоже подходит; отсекаем только явно длинный текст
+        const txt = (el.textContent || '').trim();
+        if (txt.length > 2 && el.querySelectorAll('svg').length === 0) continue;
+      }
       cand.push(el);
     }
     return cand;
@@ -504,34 +511,33 @@
   function findHoverActions(row) {
     const rr = row.getBoundingClientRect ? row.getBoundingClientRect() : null;
     if (!rr || !rr.width || !rr.height) return null;
-    let cand = collectHoverIcons(row, row, rr);
-    if (cand.length < 2 && row.parentElement) cand = collectHoverIcons(row.parentElement, row, rr);
+    let scope = row, cand = [];
+    for (let lvl = 0; lvl < 4 && scope; lvl++) {
+      cand = collectHoverIcons(scope, row, rr, false);
+      if (cand.length < 2) cand = collectHoverIcons(scope, row, rr, true);
+      if (cand.length >= 2) break;
+      scope = scope.parentElement;
+    }
     if (cand.length < 2) return null;
-    // группируем по родителю: панель действий — тот родитель, где лежит больше всего иконок
-    const groups = [];
+    // панель действий — самый глубокий контейнер, внутри которого лежит >= 2 иконок
+    let best = null, bestDepth = -1;
     for (let i = 0; i < cand.length; i++) {
-      const p = cand[i].parentElement;
-      if (!p) continue;
-      let g = null;
-      for (let j = 0; j < groups.length; j++) if (groups[j].p === p) { g = groups[j]; break; }
-      if (!g) { g = { p: p, n: 0 }; groups.push(g); }
-      g.n++;
-    }
-    groups.sort(function (a, b) { return b.n - a.n; });
-    if (groups.length && groups[0].n >= 2) return groups[0].p;
-    // иконки в разных обёртках — поднимаемся от первой до общего контейнера
-    let p = cand[0].parentElement;
-    for (let i = 0; i < 7 && p; i++) {
-      let cnt = 0;
-      for (let j = 0; j < cand.length; j++) if (p.contains(cand[j])) cnt++;
-      if (cnt >= 2) {
-        if (p === row) return p;
-        const pr = p.getBoundingClientRect ? p.getBoundingClientRect() : null;
-        if (pr && pr.height <= rr.height + 24) return p;
+      let p = cand[i].parentElement, d = 1;
+      for (let k = 0; k < 8 && p && p !== scope.parentElement; k++, d++) {
+        if (p === row || (row.parentElement && p === row.parentElement)) break;
+        let cnt = 0;
+        for (let j = 0; j < cand.length; j++) if (cand[j] !== p && p.contains(cand[j])) cnt++;
+        if (cnt >= 2) {
+          const pr = p.getBoundingClientRect ? p.getBoundingClientRect() : null;
+          const small = !pr || !pr.height || pr.height <= rr.height + 24;
+          const isIcon = p.matches && p.matches('button, [role="button"], svg');
+          if (small && !isIcon && d > bestDepth) { best = p; bestDepth = d; }
+          break;
+        }
+        p = p.parentElement;
       }
-      p = p.parentElement;
     }
-    return null;
+    return best;
   }
 
   function mountRowButtonDefault(row, btn) {
@@ -595,22 +601,24 @@
         return;
       }
       if (target.actions) return;
-      const actions = findHoverActions(row);
-      if (actions) {
-        if (btn.parentElement !== actions) {
-          btn.style.transform = '';
-          btn.classList.remove('vkmd-btn-boost');
-          btn.classList.add('vkmd-btn-flex');
-          btn.classList.add('vkmd-btn-in-actions');
-          actions.appendChild(btn);
-          pushHoverLog({ t: Date.now(), moved: 'actions', actions: descEl(actions) });
-        }
-        return;
+    }
+    // Универсально: панель действий, появившаяся при наведении (без data-testid),
+    // ищем по геометрии — группа мелких иконок в пределах строки.
+    const actions = findHoverActions(row);
+    if (actions) {
+      if (btn.parentElement !== actions || actions.lastElementChild !== btn) {
+        btn.style.transform = '';
+        btn.classList.remove('vkmd-btn-boost');
+        btn.classList.add('vkmd-btn-flex');
+        btn.classList.add('vkmd-btn-in-actions');
+        actions.appendChild(btn);
+        pushHoverLog({ t: Date.now(), moved: 'actions', actions: descEl(actions) });
       }
-      if (btn.classList.contains('vkmd-btn-in-actions')) {
-        mountRowButtonDefault(row, btn);
-        return;
-      }
+      return;
+    }
+    if (btn.classList.contains('vkmd-btn-in-actions')) {
+      if (row.hasAttribute('data-vkmd-row')) { mountRowButtonDefault(row, btn); return; }
+      btn.classList.remove('vkmd-btn-in-actions');
     }
     if (!document.elementsFromPoint) return;
     // держим кнопку последним элементом flex-строки, чтобы hover-слой VK её не перекрывал
@@ -661,7 +669,7 @@
 
   function scheduleChecks(row) {
     hoverRow = row;
-    [60, 200, 450, 900].forEach(function (delay) {
+    [60, 200, 450, 900, 1500, 2400].forEach(function (delay) {
       setTimeout(function () { if (hoverRow === row && row.isConnected) checkRowButton(row); }, delay);
     });
   }
