@@ -5,6 +5,8 @@
   align-items: center;
   justify-content: center;
   position: relative;
+  z-index: 20;
+  pointer-events: auto;
   flex: none;
   box-sizing: border-box;
   width: 28px;
@@ -39,6 +41,11 @@
   margin: 0 8px 0 4px;
 }
 
+/* кнопка не должна уезжать/исчезать под hover-слоем VK */
+.vkmd-btn.vkmd-btn-boost {
+  z-index: 2147482000 !important;
+}
+
 .vkmd-btn.vkmd-btn:focus-visible {
   outline: 2px solid var(--vkui--color_stroke_accent, #2688eb);
   outline-offset: 1px;
@@ -49,6 +56,7 @@
   width: 16px;
   height: 16px;
   flex: none;
+  pointer-events: none;
 }
 
 .vkmd-btn .vkmd-spin {

@@ -42,6 +42,7 @@
         title: document.title,
         pageBridge: false
       };
+      try { out.hover = JSON.parse(document.documentElement.getAttribute('data-vkmd-hover') || 'null'); } catch (e) { /* ignore */ }
       rpc('ping', {}, 1500).then(
         function () { out.pageBridge = true; sendResponse(out); },
         function () { out.pageBridge = false; sendResponse(out); }
@@ -260,6 +261,10 @@
       e.stopPropagation();
       handleDownload(row, btn, null);
     });
+    try {
+      btn.addEventListener('pointerdown', function (e) { e.stopPropagation(); });
+      btn.addEventListener('mousedown', function (e) { e.stopPropagation(); });
+    } catch (e) { /* ignore */ }
     return btn;
   }
 
@@ -400,10 +405,142 @@
     scanNodes(root);
   }
 
+  /* ---------- защита кнопки от hover-анимации VK ---------- */
+
+  const hoverLog = [];
+
+  function descEl(el) {
+    if (!el || !el.tagName) return '?';
+    const r = el.getBoundingClientRect ? el.getBoundingClientRect() : { left: 0, top: 0, width: 0, height: 0 };
+    let z = '';
+    try { z = window.getComputedStyle(el).zIndex; } catch (e) { /* ignore */ }
+    return el.tagName.toLowerCase() + '.' + String(el.className || '').slice(0, 60).replace(/\s+/g, '.') +
+      ' [' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height) + ']' +
+      (z && z !== 'auto' ? ' z=' + z : '');
+  }
+
+  function pushHoverLog(entry) {
+    try {
+      hoverLog.push(entry);
+      while (hoverLog.length > 6) hoverLog.shift();
+      document.documentElement.setAttribute('data-vkmd-hover', JSON.stringify(hoverLog).slice(0, 2000));
+    } catch (e) { /* ignore */ }
+  }
+
+  function findRowAncestor(el) {
+    let cur = el;
+    for (let i = 0; i < 25 && cur; i++) {
+      if (cur.nodeType === 1) {
+        if (cur.hasAttribute && cur.hasAttribute('data-vkmd-row')) return cur;
+        if (ROW_RE.test(cur.getAttribute('data-testid') || '')) return cur;
+      }
+      cur = cur.parentElement;
+    }
+    return null;
+  }
+
+  function resetRowButton(row) {
+    const btn = row && row.__vkmdBtn;
+    if (!btn) return;
+    btn.style.transform = '';
+    btn.classList.remove('vkmd-btn-boost');
+  }
+
+  function checkRowButton(row) {
+    if (!row || !row.isConnected || !document.elementsFromPoint) return;
+    let btn = row.__vkmdBtn;
+    if (!btn || !btn.isConnected) {
+      // VK перерисовал строку при наведении и выкинул нашу кнопку — вставляем заново
+      if (row.hasAttribute('data-vkmd-row')) injectButtonNew(row);
+      else injectButton(row);
+      btn = row.__vkmdBtn;
+      if (!btn) return;
+    }
+    // держим кнопку последним элементом flex-строки, чтобы hover-слой VK её не перекрывал
+    if (btn.parentElement === row && row.lastElementChild !== btn) row.appendChild(btn);
+
+    const r = btn.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
+    const stack = document.elementsFromPoint(cx, cy);
+    const hitsBtn = stack.some(function (el) { return el === btn || btn.contains(el); });
+    if (hitsBtn) { btn.style.transform = ''; return; }
+
+    const blocker = stack[0];
+    const entry = {
+      t: Date.now(),
+      path: location.pathname.slice(0, 40),
+      hit: false,
+      stack: stack.slice(0, 4).map(descEl)
+    };
+    if (!blocker) { pushHoverLog(entry); return; }
+    const br = blocker.getBoundingClientRect();
+    const ancestorBlock = blocker.contains(btn) || blocker === row;
+    if (!ancestorBlock) {
+      const overlap = Math.round(r.right - br.left + 10);
+      if (overlap > 0 && overlap <= 220) {
+        btn.style.transform = 'translateX(-' + overlap + 'px)';
+        btn.classList.add('vkmd-btn-boost');
+        entry.shift = overlap;
+        setTimeout(function () {
+          if (!btn.isConnected) return;
+          const r2 = btn.getBoundingClientRect();
+          const st2 = document.elementsFromPoint(r2.left + r2.width / 2, r2.top + r2.height / 2);
+          pushHoverLog({ t: Date.now(), after: true, hit: st2.some(function (el) { return el === btn || btn.contains(el); }), stack: st2.slice(0, 3).map(descEl) });
+        }, 80);
+      } else {
+        btn.classList.add('vkmd-btn-boost');
+        entry.boost = true;
+      }
+    } else {
+      btn.classList.add('vkmd-btn-boost');
+      entry.boost = true;
+    }
+    entry.blocker = descEl(blocker);
+    pushHoverLog(entry);
+  }
+
+  let hoverRow = null;
+
+  function scheduleChecks(row) {
+    hoverRow = row;
+    [60, 200, 450, 900].forEach(function (delay) {
+      setTimeout(function () { if (hoverRow === row && row.isConnected) checkRowButton(row); }, delay);
+    });
+  }
+
+  function installHoverGuard() {
+    let lastMoveCheck = 0;
+    document.addEventListener('pointerover', function (e) {
+      const row = findRowAncestor(e.target);
+      if (row) scheduleChecks(row);
+    }, true);
+    document.addEventListener('pointermove', function (e) {
+      const now = Date.now();
+      if (now - lastMoveCheck < 180) return;
+      lastMoveCheck = now;
+      const row = findRowAncestor(e.target);
+      if (row) { hoverRow = row; checkRowButton(row); }
+    }, true);
+    document.addEventListener('pointerout', function (e) {
+      const row = findRowAncestor(e.target);
+      if (!row) return;
+      const to = e.relatedTarget;
+      if (to && row.contains(to)) return;
+      if (hoverRow === row) hoverRow = null;
+      setTimeout(function () {
+        let still = false;
+        try { still = row.matches(':hover'); } catch (err) { still = false; }
+        if (!still) resetRowButton(row);
+      }, 140);
+    }, true);
+  }
+
   function init() {
     const body = document.body || document.documentElement;
     scanNodes(body);
     scanAudioLinks(body);
+    installHoverGuard();
 
     setInterval(function () {
       const b = document.body || document.documentElement;
